@@ -4,13 +4,17 @@
   "description": "Bakes public/models/*.glb from public/aircraft-models.js",
   "type": "module",
   "scripts": {
-    "build-models": "node build-models.mjs"
+    "build-models": "node build-models.mjs",
+    "build-map-overlays": "node build-map-overlays.mjs"
   },
   "devDependencies": {
     "@gltf-transform/core": "4.2.1",
     "@gltf-transform/extensions": "4.2.1",
     "@gltf-transform/functions": "4.2.1",
+    "all-the-cities": "3.1.0",
     "draco3dgltf": "1.5.7",
-    "gltf-validator": "2.0.0-dev.3.10"
+    "gltf-validator": "2.0.0-dev.3.10",
+    "topojson-client": "3.1.0",
+    "us-atlas": "3.0.1"
   }
 }
