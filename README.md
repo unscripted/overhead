@@ -19,6 +19,8 @@ Everything is one free Cloudflare Worker:
 | `public/aircraft-models.js` | Builds a 3D model for each aircraft type (glTF), in the browser or in Node |
 | `public/models/` | One detailed, compressed model file per aircraft type, plus `manifest.json` |
 | `tools/build-models.mjs` | Bakes `public/models/` from `aircraft-models.js` |
+| `public/data/` | City names (GeoNames, CC BY 4.0) and US state borders (US Census Bureau) for the map toggles |
+| `tools/build-map-overlays.mjs` | Bakes `public/data/` (`npm run build-map-overlays` in `tools/`) |
 | `src/worker.js` | Relays `/api/aircraft` and `/api/adsbdb/*`. Browsers block those APIs when a web page calls them directly. |
 | `wrangler.jsonc` | Worker config |
 

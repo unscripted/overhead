@@ -14,6 +14,8 @@
   - Photo, owner and route for the plane you tap: adsbdb.com, relayed at /api/adsbdb/.
   - Map: Esri World Imagery (free, no key) or OpenStreetMap. Optional HD imagery + world terrain
     from Cesium ion (free Community token, entered in ⚙ Settings; stored only in this browser).
+  - City names (GeoNames) and US state outlines (US Census Bureau): files in data/, baked by
+    tools/build-map-overlays.mjs. Each has its own toggle under the map.
 
   Behavior
   - Polls ONLY while this page is open, visible, and not paused.
@@ -178,6 +180,8 @@
       <select id="mapStyle"><option value="esri" selected>Satellite</option><option value="dark">Dark map</option><option value="osm">Street map</option><option value="ionsat">HD satellite (ion)</option><option value="ionlabels">HD satellite + labels (ion)</option></select>
     </label>
     <label><input type="checkbox" id="terrain"> Terrain</label>
+    <label><input type="checkbox" id="showCities" checked> City names</label>
+    <label><input type="checkbox" id="showStates" checked> State outlines</label>
     <label>Radius
       <select id="radius"><option value="25">25 mi</option><option value="50" selected>50 mi</option><option value="100">100 mi</option></select>
     </label>
@@ -1095,6 +1099,71 @@
   // Refresh ground heights as terrain tiles stream in.
   setInterval(() => { if (!document.hidden) for (const p of state.planes.values()) p.groundH = groundAt(p.lat, p.lon); }, 4000);
 
+  // ---------- Map overlays: city names and US state outlines (data/ is baked by tools/build-map-overlays.mjs) ----------
+  // Cities load in 10° cells around the map center; only places near the center get a label, and
+  // smaller places only show when the camera is close, so the map doesn't fill up with names.
+  const cityLabels = scene.primitives.add(new C.LabelCollection({ scene }));
+  const placeCredit = new C.Credit("Place names: GeoNames (CC BY 4.0)", true);
+  const cityFill = C.Color.fromCssColorString("#e8edf6"), cityOutline = C.Color.BLACK.withAlpha(0.85);
+  const cities = { index: null, cells: new Map(), builtAt: null, credited: false };
+  // [max camera distance (m), font] by population.
+  const cityTier = pop => pop >= 1e6 ? [1.5e6, "600 15px"] : pop >= 2e5 ? [7e5, "600 13px"] : pop >= 5e4 ? [3e5, "12px"] : pop >= 2e4 ? [1.4e5, "11px"] : [7e4, "11px"];
+  const mapCenter = () => { const c = state.pivot && C.Cartographic.fromCartesian(state.pivot); return c && { lat: C.Math.toDegrees(c.latitude), lon: C.Math.toDegrees(c.longitude) }; };
+  async function loadCityCells(c) {
+    if (!cities.index) cities.index = fetch("data/cities/index.json").then(r => r.json()).catch(() => null);
+    const idx = await cities.index; if (!idx) return [];
+    const n = idx.cell, dLat = 6, dLon = Math.min(180, 6 / Math.max(0.05, Math.cos(c.lat * Math.PI / 180))), keys = new Set();
+    for (let i = Math.floor(Math.max(-90, c.lat - dLat) / n); i <= Math.floor(Math.min(89.9, c.lat + dLat) / n); i++)
+      for (let j = Math.floor((c.lon - dLon) / n); j <= Math.floor((c.lon + dLon) / n); j++)
+        keys.add(`${i * n}_${(((j * n + 180) % 360 + 360) % 360) - 180}`);
+    const want = [...keys].filter(k => idx.cells.includes(k));
+    for (const k of want) if (!cities.cells.has(k)) cities.cells.set(k, fetch(`data/cities/${k}.json`).then(r => r.json()).catch(() => { cities.cells.delete(k); return []; }));
+    return (await Promise.all(want.map(k => cities.cells.get(k)))).flat();
+  }
+  async function drawCities(force) {
+    const on = $("showCities").checked, c = mapCenter();
+    cityLabels.show = on;
+    if (on !== cities.credited) { viewer.creditDisplay[on ? "addStaticCredit" : "removeStaticCredit"](placeCredit); cities.credited = on; }
+    if (!on || !c || (!force && cities.builtAt && haversineKm(cities.builtAt, c) < 40)) return;
+    cities.builtAt = c;
+    const rows = await loadCityCells(c);
+    if (cities.builtAt !== c) return; // the map moved again while loading
+    cityLabels.removeAll();
+    const kept = []; // biggest first; skip a place right next to a bigger one (e.g. "East Independence")
+    for (const [name, lat, lon, pop] of rows.sort((a, b) => b[3] - a[3])) {
+      const [far, font] = cityTier(pop), km = haversineKm(c, { lat, lon });
+      if (km > Math.min(600, Math.max(250, far / 1000))) continue;
+      if (kept.some(k => Math.abs(k.lat - lat) < 0.04 && Math.abs(k.lon - lon) < 0.06 && haversineKm(k, { lat, lon }) < 3.5)) continue;
+      kept.push({ lat, lon });
+      cityLabels.add({ position: C.Cartesian3.fromDegrees(lon, lat, 0), text: name, font: `${font} system-ui, sans-serif`,
+        fillColor: cityFill, outlineColor: cityOutline, outlineWidth: 3, style: C.LabelStyle.FILL_AND_OUTLINE,
+        horizontalOrigin: C.HorizontalOrigin.CENTER, verticalOrigin: C.VerticalOrigin.CENTER,
+        heightReference: C.HeightReference.CLAMP_TO_GROUND, disableDepthTestDistance: 1.5e5,
+        distanceDisplayCondition: new C.DistanceDisplayCondition(0, far), translucencyByDistance: new C.NearFarScalar(far * 0.8, 1, far, 0) });
+    }
+  }
+  let stateLines = null;
+  async function drawStates() {
+    const on = $("showStates").checked;
+    if (stateLines) stateLines.show = on;
+    if (!on || stateLines) return;
+    stateLines = false; // loading
+    try {
+      const lines = await (await fetch("data/us-states.json")).json();
+      stateLines = scene.groundPrimitives.add(new C.GroundPolylinePrimitive({
+        geometryInstances: lines.map(l => new C.GeometryInstance({ geometry: new C.GroundPolylineGeometry({ positions: C.Cartesian3.fromDegreesArray(l), width: 2 }) })),
+        appearance: new C.PolylineMaterialAppearance({ material: C.Material.fromType("Color", { color: C.Color.WHITE.withAlpha(0.6) }) }),
+        asynchronous: true }));
+      stateLines.show = $("showStates").checked;
+    } catch { stateLines = null; }
+  }
+  for (const [id, draw] of [["showCities", drawCities], ["showStates", drawStates]]) {
+    $(id).checked = store.get(id, true);
+    $(id).addEventListener("change", () => { store.set(id, $(id).checked); draw(true); });
+  }
+  camera.moveEnd.addEventListener(() => drawCities());
+  drawStates();
+
   // ---------- Settings ----------
   function openSettings() { $("settings").style.display = "block"; $("gear").setAttribute("aria-expanded", "true"); $("ionToken").value = state.tokenFromServer ? "" : state.token;
     $("ionToken").placeholder = state.tokenFromServer ? "Using the app's built-in token (optional override)" : "Paste token"; $("ionToken").focus(); }
@@ -1165,7 +1234,7 @@
     if (state.token) await applyTerrain();
     locate();
   })();
-  window.__overhead = { viewer, state, AM, person: () => person, enableMotion, twist, goView }; // test/debug hooks // handy for debugging in the console
+  window.__overhead = { viewer, state, AM, cityLabels, stateLines: () => stateLines, person: () => person, enableMotion, twist, goView }; // test/debug hooks // handy for debugging in the console
 })();
 </script>
 </body>
