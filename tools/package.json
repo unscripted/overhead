@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "build-models": "node build-models.mjs",
+    "build-hd-models": "node build-hd-models.mjs",
     "build-map-overlays": "node build-map-overlays.mjs"
   },
   "devDependencies": {

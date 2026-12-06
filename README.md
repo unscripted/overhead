@@ -48,3 +48,19 @@ npm run build-models -- B738 A20N EC35                    # just these
 ```
 
 The files use a neutral tail color that the app recolors for each airline. Retractable landing gear sits in a node named `gear`, which the app hides in flight.
+
+## Realistic aircraft models (Blender)
+
+`blender/` builds realistic models for 82 common types (airliners, regional and business jets,
+turboprops, light aircraft, helicopters) with Blender's Python API: lofted fuselages with painted
+windows, doors and panel lines, airfoil wings with each type's winglets, high-bypass engines with
+fan blades, spinning propellers and rotors, and retractable gear. Dimensions live in
+`blender/types_table.py`. The app loads them for planes within 15 km of the camera and for the
+selected plane; everything else keeps the lighter models in `public/models/`.
+
+```sh
+pip install bpy==5.3.0 pillow                 # Blender as a Python module (Python 3.13)
+python blender/build.py                       # or: python blender/build.py B738 A20N
+cd tools && npm install && npm run build-hd-models   # Draco-compress into public/models/hd + manifest
+python -c "import sys; sys.path.insert(0,'blender'); import build, render; build.reset(); build.build_scene('B738'); render.render('B738','/tmp/b738.png')"   # Cycles preview
+```
