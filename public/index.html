@@ -247,6 +247,10 @@
     baseLayerPicker: false, geocoder: false, homeButton: false, sceneModePicker: false, navigationHelpButton: false,
     animation: false, timeline: false, fullscreenButton: false, infoBox: false, selectionIndicator: false,
   });
+  // Cesium draws at 1 CSS pixel per pixel by default, which upscales and blurs text on phones and
+  // retina screens. Render at the screen's real density, capped at 2x to keep the GPU load sane.
+  viewer.useBrowserRecommendedResolution = false;
+  viewer.resolutionScale = Math.min(window.devicePixelRatio || 1, 2) / (window.devicePixelRatio || 1);
   const scene = viewer.scene, camera = viewer.camera, ctrl = scene.screenSpaceCameraController;
   viewer.creditDisplay.addStaticCredit(new C.Credit("Flight data: airplanes.live / adsb.lol / adsb.fi · Aircraft info: adsbdb", true));
   scene.globe.enableLighting = false;
@@ -1104,10 +1108,13 @@
   // smaller places only show when the camera is close, so the map doesn't fill up with names.
   const cityLabels = scene.primitives.add(new C.LabelCollection({ scene }));
   const placeCredit = new C.Credit("Place names: GeoNames (CC BY 4.0)", true);
-  const cityFill = C.Color.fromCssColorString("#e8edf6"), cityOutline = C.Color.BLACK.withAlpha(0.85);
+  const cityFill = C.Color.WHITE, cityOutline = C.Color.BLACK;
   const cities = { index: null, cells: new Map(), builtAt: null, credited: false };
-  // [max camera distance (m), font] by population.
-  const cityTier = pop => pop >= 1e6 ? [1.5e6, "600 15px"] : pop >= 2e5 ? [7e5, "600 13px"] : pop >= 5e4 ? [3e5, "12px"] : pop >= 2e4 ? [1.4e5, "11px"] : [7e4, "11px"];
+  // [max camera distance (m), weight, CSS px size] by population.
+  const cityTier = pop => pop >= 1e6 ? [1.5e6, 700, 17] : pop >= 2e5 ? [7e5, 700, 15] : pop >= 5e4 ? [3e5, 600, 14] : pop >= 2e4 ? [1.4e5, 600, 13] : [7e4, 600, 13];
+  // Glyphs are rasterized at 2x and drawn at half scale so edges and outlines stay sharp, with a
+  // soft dark plate behind the text so names stay readable over bright or busy imagery.
+  const CITY_SS = 2, cityPlate = C.Color.BLACK.withAlpha(0.42), cityPad = new C.Cartesian2(5 * CITY_SS, 2 * CITY_SS);
   const mapCenter = () => { const c = state.pivot && C.Cartographic.fromCartesian(state.pivot); return c && { lat: C.Math.toDegrees(c.latitude), lon: C.Math.toDegrees(c.longitude) }; };
   async function loadCityCells(c) {
     if (!cities.index) cities.index = fetch("data/cities/index.json").then(r => r.json()).catch(() => null);
@@ -1128,20 +1135,43 @@
     cities.builtAt = c;
     const rows = await loadCityCells(c);
     if (cities.builtAt !== c) return; // the map moved again while loading
-    cityLabels.removeAll();
+    cityLabels.removeAll(); cities.meta = [];
     const kept = []; // biggest first; skip a place right next to a bigger one (e.g. "East Independence")
     for (const [name, lat, lon, pop] of rows.sort((a, b) => b[3] - a[3])) {
-      const [far, font] = cityTier(pop), km = haversineKm(c, { lat, lon });
+      const [far, weight, px] = cityTier(pop), km = haversineKm(c, { lat, lon });
       if (km > Math.min(600, Math.max(250, far / 1000))) continue;
       if (kept.some(k => Math.abs(k.lat - lat) < 0.04 && Math.abs(k.lon - lon) < 0.06 && haversineKm(k, { lat, lon }) < 3.5)) continue;
       kept.push({ lat, lon });
-      cityLabels.add({ position: C.Cartesian3.fromDegrees(lon, lat, 0), text: name, font: `${font} system-ui, sans-serif`,
-        fillColor: cityFill, outlineColor: cityOutline, outlineWidth: 3, style: C.LabelStyle.FILL_AND_OUTLINE,
+      const pos = C.Cartesian3.fromDegrees(lon, lat, 0);
+      cities.meta.push({ label: null, pos, far, w: (name.length * 0.58 * px + 12), h: px + 6 });
+      cities.meta[cities.meta.length - 1].label = cityLabels.add({ position: pos, text: name, font: `${weight} ${px * CITY_SS}px system-ui, sans-serif`, scale: 1 / CITY_SS,
+        fillColor: cityFill, outlineColor: cityOutline, outlineWidth: 3 * CITY_SS, style: C.LabelStyle.FILL_AND_OUTLINE,
+        showBackground: true, backgroundColor: cityPlate, backgroundPadding: cityPad,
         horizontalOrigin: C.HorizontalOrigin.CENTER, verticalOrigin: C.VerticalOrigin.CENTER,
         heightReference: C.HeightReference.CLAMP_TO_GROUND, disableDepthTestDistance: 1.5e5,
         distanceDisplayCondition: new C.DistanceDisplayCondition(0, far), translucencyByDistance: new C.NearFarScalar(far * 0.8, 1, far, 0) });
     }
   }
+  // Hide a smaller place whose name would overlap a bigger one's on screen. Labels are added biggest
+  // first, so walk them in order and keep the first label that claims each patch of screen.
+  const winPos = new C.Cartesian2();
+  function declutterCities() {
+    if (!cityLabels.show || !cities.meta?.length) return;
+    const taken = [], camPos = camera.positionWC, pad = 4;
+    for (const m of cities.meta) {
+      let ok = C.Cartesian3.distance(camPos, m.pos) < m.far;
+      const w = ok && C.SceneTransforms.worldToWindowCoordinates(scene, m.pos, winPos);
+      if (ok && !w) ok = false;
+      if (ok) {
+        const box = [w.x - m.w / 2 - pad, w.y - m.h / 2 - pad, w.x + m.w / 2 + pad, w.y + m.h / 2 + pad];
+        if (taken.some(t => box[0] < t[2] && box[2] > t[0] && box[1] < t[3] && box[3] > t[1])) ok = false;
+        else taken.push(box);
+      }
+      m.label.show = ok;
+    }
+  }
+  let declutterAt = 0;
+  scene.postRender.addEventListener(() => { const now = performance.now(); if (now - declutterAt > 150) { declutterAt = now; declutterCities(); } });
   let stateLines = null;
   async function drawStates() {
     const on = $("showStates").checked;
