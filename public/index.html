@@ -12,6 +12,8 @@
     Browsers block these when called straight from a web page, so the Cloudflare Worker in
     src/worker.js relays them at /api/aircraft (same origin as this page).
   - Photo, owner and route for the plane you tap: adsbdb.com, relayed at /api/adsbdb/.
+  - Full flight path for the plane you tap (flight-path.js): its track so far from /api/track/
+    (adsb.lol traces, then OpenSky) and a dashed line ahead to its destination airport.
   - Map: Esri World Imagery (free, no key) or OpenStreetMap. Optional HD imagery + world terrain
     from Cesium ion (free Community token, entered in ⚙ Settings; stored only in this browser).
   - City names (GeoNames) and US state outlines (US Census Bureau): files in data/, baked by
@@ -211,6 +213,7 @@
 </div>
 
 <script src="aircraft-models.js"></script>
+<script src="flight-path.js"></script>
 <script>
 /* =====================================================================================
    App
@@ -248,7 +251,7 @@
     animation: false, timeline: false, fullscreenButton: false, infoBox: false, selectionIndicator: false,
   });
   const scene = viewer.scene, camera = viewer.camera, ctrl = scene.screenSpaceCameraController;
-  viewer.creditDisplay.addStaticCredit(new C.Credit("Flight data: airplanes.live / adsb.lol / adsb.fi · Aircraft info: adsbdb", true));
+  viewer.creditDisplay.addStaticCredit(new C.Credit("Flight data: airplanes.live / adsb.lol / adsb.fi · Aircraft info: adsbdb · Tracks: adsb.lol (ODbL) / OpenSky", true));
   scene.globe.enableLighting = false;
   viewer.clock.shouldAnimate = true; // spins rotors and propellers (glTF animations)
   scene.fog.enabled = true;
@@ -397,6 +400,10 @@
     hprScratch.pitch = pitch; hprScratch.roll = p.onGround ? 0 : (p.roll || 0);
     return C.Transforms.headingPitchRollQuaternion(pos, hprScratch);
   }
+
+  // Full flight path (past track + projected path to destination) for the selected plane: flight-path.js
+  const paths = FlightPath.init(viewer, { toCart, livePos, plane: id => state.planes.get(id),
+    route: id => routes.get(state.planes.get(id)?.callsign), onChange: () => { if (state.selected) renderDetail(); } });
 
   // ---------- Entities ----------
   function makeEntity(id) {
@@ -587,6 +594,7 @@
     const prev = state.selected; state.selected = id || null;
     for (const k of [prev, state.selected]) { const p = k && state.planes.get(k); if (p) styleEntity(p); }
     const p = id && state.planes.get(id);
+    if (id !== prev) paths.show(p ? id : null);
     if (p) {
       fetchRoute(p.callsign); fetchMeta(id);
       const ent = state.entities.get(id)?.ent; if (ent && viewer.selectedEntity !== ent) viewer.selectedEntity = ent; // so tapping empty map deselects
@@ -714,6 +722,7 @@
         <div class="stat"><b>${fmt(p.distKm / KM_PER_MI, 1)}</b><span>Miles away</span></div>
       </div>
       ${rt && rt.from ? `<dt>Route</dt><dd>${apt(rt.from)} → ${apt(rt.to)}</dd>` : ""}
+      ${(fp => fp ? `<dt>Path</dt><dd>${esc(fp)}</dd>` : "")(paths.summary(p.icao24))}
       ${rt?.airline ? `<dt>Airline</dt><dd>${esc(rt.airline)}</dd>` : ""}
       <dt>Heading</dt><dd>${fmt(p.heading)}°</dd><dt>Vertical</dt><dd>${climb}</dd>
       ${(m.reg || p.reg) ? `<dt>Registration</dt><dd>${esc(m.reg || p.reg)}</dd>` : ""}
