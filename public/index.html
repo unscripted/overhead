@@ -22,8 +22,10 @@
   - The camera orbits around YOUR position (drag to orbit, pinch/scroll to zoom).
   - 3D aircraft: a detailed model file per ICAO type in models/ (baked from aircraft-models.js by
     tools/build-models.mjs), recolored with the airline's tail color. Until a file loads, or for a
-    type without one, aircraft-models.js builds a lighter model in the browser. Rotors and propellers
-    spin; landing gear shows on the ground and on approach. Models scale up when far away.
+    type without one, aircraft-models.js builds a lighter model in the browser. Planes within 15 km of
+    the camera, and the selected plane, switch to a realistic Blender-built model from models/hd/
+    (blender/build.py, compressed by tools/build-hd-models.mjs) when their type has one. Rotors and
+    propellers spin; landing gear shows on the ground and on approach. Models scale up when far away.
 
   Hosting: deployed as a Cloudflare Worker (see wrangler.jsonc). Opening the file directly from
   disk leaves the globe blank and blocks location.
@@ -439,26 +441,42 @@
   // ---------- Model files (public/models, baked by tools/build-models.mjs) ----------
   // One detailed .glb per type with a neutral tail color: recolored per airline here, with its
   // landing gear node hidden in flight. The in-browser model shows until a file has loaded.
-  const files = { types: null, bufs: new Map(), urls: new Map() };
+  // Realistic Blender-built models (public/models/hd, see blender/build.py) replace them for planes
+  // near the camera and the selected plane; types without one may borrow a scaled close relative.
+  const HD_RANGE_M = 15000;
+  const files = { types: null, hd: null, alias: null, bufs: new Map(), urls: new Map() };
   fetch("models/manifest.json").then(r => (r.ok ? r.json() : null)).then(m => {
-    files.types = m?.types || null;
+    files.types = m?.types || null; files.hd = m?.hd || null; files.alias = m?.alias || null;
     if (files.types) for (const p of state.planes.values()) styleEntity(p);
   }).catch(() => {});
-  function fileModel(code, livery) {
-    const info = files.types?.[code]; if (!info) return null;
-    const key = `${code}|${livery}`;
-    if (files.urls.has(key)) return { url: files.urls.get(key), info };
-    if (!files.bufs.has(code)) {
-      files.bufs.set(code, fetch(`models/${code}.glb`).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.arrayBuffer(); })
-        .catch(() => { delete files.types[code]; return null; })); // fall back to the in-browser model
+  function hdFor(code) {
+    if (files.hd?.[code]) return { code, scale: 1 };
+    const a = files.alias?.[code];
+    return a && files.hd?.[a.file] ? { code: a.file, scale: a.scale } : null;
+  }
+  function fileModel(code, livery, hd = false) {
+    const table = hd ? files.hd : files.types, info = table?.[code]; if (!info) return null;
+    const key = `${hd ? "hd/" : ""}${code}|${livery}`;
+    if (files.urls.has(key)) return { url: files.urls.get(key), info, key };
+    const bk = (hd ? "hd/" : "") + code;
+    if (!files.bufs.has(bk)) {
+      files.bufs.set(bk, fetch(`models/${bk}.glb`).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.arrayBuffer(); })
+        .catch(() => { delete table[code]; return null; })); // fall back to the standard or in-browser model
     }
-    files.bufs.get(code).then(buf => {
+    files.bufs.get(bk).then(buf => {
       if (!buf || files.urls.has(key)) return;
       files.urls.set(key, URL.createObjectURL(new Blob([AM.recolorGlb(buf, livery)], { type: "model/gltf-binary" })));
-      for (const p of state.planes.values()) if (p.typeInfo?.model === code) styleEntity(p);
+      for (const p of state.planes.values()) if (p.typeInfo?.model === code || hdFor(p.typeInfo?.model)?.code === code) styleEntity(p);
     });
     return null;
   }
+  // Realistic model while the plane is close to the camera (or selected); the lighter one otherwise.
+  function wantsHd(p, e) {
+    if (state.selected === p.icao24) return (e.hd = true);
+    const pos = e.ent.position.getValue(viewer.clock.currentTime);
+    return (e.hd = !!pos && C.Cartesian3.distance(pos, viewer.camera.positionWC) < HD_RANGE_M * (e.hd ? 1.2 : 1));
+  }
+  viewer.camera.moveEnd.addEventListener(() => { for (const p of state.planes.values()) styleEntity(p); });
   // Gear up: shrink the gear node away. Gear down: show it and raise the model so the wheels touch the ground.
   const gearNodes = (down, lift) => ({
     gear: new C.TranslationRotationScale(undefined, undefined, down ? new C.Cartesian3(1, 1, 1) : new C.Cartesian3(1e-4, 1e-4, 1e-4)),
@@ -469,9 +487,14 @@
     const e = state.entities.get(p.icao24); if (!e) return;
     const sel = state.selected === p.icao24, col = C.Color.fromCssColorString(altColor(p.altFt, p.onGround));
     const t = resolveType(p); p.typeInfo = t;
-    const gear = gearDown(p), livery = liveryFor(p), file = fileModel(t.model, livery);
-    const key = file ? `file|${t.model}|${livery}` : `${t.fam}|${t.L}|${t.b}|${livery}|${t.model}|${gear}`;
-    if (key !== e.modelKey) { e.ent.model.uri = file ? file.url : AM.modelUrl(t.fam, t.L, t.b, livery, { code: t.model, gear }); e.modelKey = key; e.gear = undefined; }
+    const gear = gearDown(p), livery = liveryFor(p), hd = hdFor(t.model);
+    const hdFile = hd && wantsHd(p, e) ? fileModel(hd.code, livery, true) : null;
+    const file = hdFile || fileModel(t.model, livery), scale = hdFile ? hd.scale : 1;
+    const key = file ? `file|${file.key}` : `${t.fam}|${t.L}|${t.b}|${livery}|${t.model}|${gear}`;
+    if (key !== e.modelKey) {
+      e.ent.model.uri = file ? file.url : AM.modelUrl(t.fam, t.L, t.b, livery, { code: t.model, gear });
+      e.ent.model.scale = scale; e.modelKey = key; e.gear = undefined;
+    }
     const lift = file?.info.gearLift;
     if (lift && e.gear !== gear) { e.ent.model.nodeTransformations = gearNodes(gear, lift); e.gear = gear; }
     else if (!lift && e.gear !== undefined) { e.ent.model.nodeTransformations = undefined; e.gear = undefined; }

@@ -1246,5 +1246,611 @@
    "tris": 6104,
    "kb": 31
   }
+ },
+ "hd": {
+  "B738": {
+   "gearLift": 3.05,
+   "tris": 49572,
+   "kb": 334
+  },
+  "A109": {
+   "gearLift": 1.45,
+   "tris": 23986,
+   "kb": 79
+  },
+  "A139": {
+   "gearLift": 1.45,
+   "tris": 23986,
+   "kb": 78
+  },
+  "A169": {
+   "gearLift": 1.45,
+   "tris": 23986,
+   "kb": 79
+  },
+  "A19N": {
+   "gearLift": 3.45,
+   "tris": 48452,
+   "kb": 323
+  },
+  "A20N": {
+   "gearLift": 3.45,
+   "tris": 49316,
+   "kb": 329
+  },
+  "A21N": {
+   "gearLift": 3.45,
+   "tris": 50756,
+   "kb": 339
+  },
+  "A318": {
+   "gearLift": 3.45,
+   "tris": 45552,
+   "kb": 315
+  },
+  "A319": {
+   "gearLift": 3.45,
+   "tris": 45984,
+   "kb": 319
+  },
+  "A320": {
+   "gearLift": 3.45,
+   "tris": 46848,
+   "kb": 325
+  },
+  "A321": {
+   "gearLift": 3.45,
+   "tris": 48288,
+   "kb": 335
+  },
+  "A332": {
+   "gearLift": 4.35,
+   "tris": 55500,
+   "kb": 360
+  },
+  "A333": {
+   "gearLift": 4.35,
+   "tris": 56508,
+   "kb": 365
+  },
+  "A338": {
+   "gearLift": 4.35,
+   "tris": 55308,
+   "kb": 359
+  },
+  "A339": {
+   "gearLift": 4.35,
+   "tris": 56316,
+   "kb": 364
+  },
+  "A359": {
+   "gearLift": 4.45,
+   "tris": 57992,
+   "kb": 374
+  },
+  "A35K": {
+   "gearLift": 4.45,
+   "tris": 61736,
+   "kb": 388
+  },
+  "AS50": {
+   "gearLift": 1.3,
+   "tris": 20762,
+   "kb": 66
+  },
+  "AS55": {
+   "gearLift": 1.3,
+   "tris": 20762,
+   "kb": 66
+  },
+  "AT45": {
+   "gearLift": 1.95,
+   "tris": 39764,
+   "kb": 170
+  },
+  "AT72": {
+   "gearLift": 1.95,
+   "tris": 40772,
+   "kb": 276
+  },
+  "AT75": {
+   "gearLift": 1.95,
+   "tris": 40772,
+   "kb": 276
+  },
+  "AT76": {
+   "gearLift": 1.95,
+   "tris": 40772,
+   "kb": 276
+  },
+  "B06": {
+   "gearLift": 1.2,
+   "tris": 21236,
+   "kb": 68
+  },
+  "B350": {
+   "gearLift": 1.45,
+   "tris": 38156,
+   "kb": 154
+  },
+  "B37M": {
+   "gearLift": 3.2,
+   "tris": 49256,
+   "kb": 327
+  },
+  "B38M": {
+   "gearLift": 3.2,
+   "tris": 50408,
+   "kb": 339
+  },
+  "B39M": {
+   "gearLift": 3.2,
+   "tris": 50984,
+   "kb": 340
+  },
+  "B3XM": {
+   "gearLift": 3.2,
+   "tris": 51272,
+   "kb": 344
+  },
+  "B407": {
+   "gearLift": 1.2,
+   "tris": 21236,
+   "kb": 67
+  },
+  "B736": {
+   "gearLift": 3.05,
+   "tris": 47988,
+   "kb": 320
+  },
+  "B737": {
+   "gearLift": 3.05,
+   "tris": 48420,
+   "kb": 325
+  },
+  "B739": {
+   "gearLift": 3.05,
+   "tris": 50148,
+   "kb": 338
+  },
+  "B744": {
+   "gearLift": 5.45,
+   "tris": 76544,
+   "kb": 451
+  },
+  "B748": {
+   "gearLift": 5.45,
+   "tris": 75212,
+   "kb": 451
+  },
+  "B752": {
+   "gearLift": 3.75,
+   "tris": 53284,
+   "kb": 355
+  },
+  "B753": {
+   "gearLift": 3.75,
+   "tris": 54724,
+   "kb": 365
+  },
+  "B762": {
+   "gearLift": 4.15,
+   "tris": 53428,
+   "kb": 352
+  },
+  "B763": {
+   "gearLift": 4.15,
+   "tris": 54724,
+   "kb": 361
+  },
+  "B764": {
+   "gearLift": 4.15,
+   "tris": 54368,
+   "kb": 363
+  },
+  "B772": {
+   "gearLift": 5.3,
+   "tris": 54948,
+   "kb": 364
+  },
+  "B773": {
+   "gearLift": 5.3,
+   "tris": 57108,
+   "kb": 378
+  },
+  "B77L": {
+   "gearLift": 5.3,
+   "tris": 56600,
+   "kb": 366
+  },
+  "B77W": {
+   "gearLift": 5.3,
+   "tris": 58760,
+   "kb": 381
+  },
+  "B788": {
+   "gearLift": 4.55,
+   "tris": 53160,
+   "kb": 355
+  },
+  "B789": {
+   "gearLift": 4.55,
+   "tris": 54456,
+   "kb": 362
+  },
+  "B78X": {
+   "gearLift": 4.55,
+   "tris": 55608,
+   "kb": 366
+  },
+  "BCS1": {
+   "gearLift": 3.3,
+   "tris": 48884,
+   "kb": 336
+  },
+  "BCS3": {
+   "gearLift": 3.3,
+   "tris": 49748,
+   "kb": 345
+  },
+  "BE20": {
+   "gearLift": 1.45,
+   "tris": 38012,
+   "kb": 152
+  },
+  "C152": {
+   "gearLift": 1.1,
+   "tris": 29442,
+   "kb": 132
+  },
+  "C172": {
+   "gearLift": 1.1,
+   "tris": 29442,
+   "kb": 132
+  },
+  "C182": {
+   "gearLift": 1.1,
+   "tris": 29442,
+   "kb": 133
+  },
+  "C208": {
+   "gearLift": 1.4,
+   "tris": 29254,
+   "kb": 137
+  },
+  "CL30": {
+   "gearLift": 1.75,
+   "tris": 43488,
+   "kb": 178
+  },
+  "CL35": {
+   "gearLift": 1.75,
+   "tris": 43488,
+   "kb": 178
+  },
+  "CRJ2": {
+   "gearLift": 2.05,
+   "tris": 43472,
+   "kb": 309
+  },
+  "CRJ7": {
+   "gearLift": 2.05,
+   "tris": 47928,
+   "kb": 322
+  },
+  "CRJ9": {
+   "gearLift": 2.05,
+   "tris": 48792,
+   "kb": 330
+  },
+  "CRJX": {
+   "gearLift": 2.05,
+   "tris": 49368,
+   "kb": 337
+  },
+  "DH8D": {
+   "gearLift": 2.35,
+   "tris": 39530,
+   "kb": 293
+  },
+  "E170": {
+   "gearLift": 2.65,
+   "tris": 47708,
+   "kb": 324
+  },
+  "E190": {
+   "gearLift": 2.65,
+   "tris": 49004,
+   "kb": 336
+  },
+  "E195": {
+   "gearLift": 2.65,
+   "tris": 49580,
+   "kb": 341
+  },
+  "E55P": {
+   "gearLift": 1.45,
+   "tris": 42818,
+   "kb": 173
+  },
+  "E75L": {
+   "gearLift": 2.65,
+   "tris": 48140,
+   "kb": 329
+  },
+  "E75S": {
+   "gearLift": 2.65,
+   "tris": 44836,
+   "kb": 323
+  },
+  "EC30": {
+   "gearLift": 1.3,
+   "tris": 20762,
+   "kb": 66
+  },
+  "EC35": {
+   "gearLift": 1.22,
+   "tris": 25320,
+   "kb": 79
+  },
+  "EC45": {
+   "gearLift": 1.22,
+   "tris": 25320,
+   "kb": 79
+  },
+  "GA6C": {
+   "gearLift": 2.1,
+   "tris": 44848,
+   "kb": 282
+  },
+  "GLF5": {
+   "gearLift": 2.1,
+   "tris": 44704,
+   "kb": 283
+  },
+  "GLF6": {
+   "gearLift": 2.1,
+   "tris": 44848,
+   "kb": 282
+  },
+  "P28A": {
+   "gearLift": 1.05,
+   "tris": 29214,
+   "kb": 131
+  },
+  "P28B": {
+   "gearLift": 1.05,
+   "tris": 29214,
+   "kb": 131
+  },
+  "PA28": {
+   "gearLift": 1.05,
+   "tris": 29214,
+   "kb": 131
+  },
+  "PC12": {
+   "gearLift": 1.55,
+   "tris": 35818,
+   "kb": 151
+  },
+  "R44": {
+   "gearLift": 1.1,
+   "tris": 19752,
+   "kb": 63
+  },
+  "R66": {
+   "gearLift": 1.1,
+   "tris": 19752,
+   "kb": 63
+  },
+  "S22T": {
+   "gearLift": 1.15,
+   "tris": 29604,
+   "kb": 131
+  },
+  "SR20": {
+   "gearLift": 1.15,
+   "tris": 29604,
+   "kb": 131
+  },
+  "SR22": {
+   "gearLift": 1.15,
+   "tris": 29604,
+   "kb": 131
+  }
+ },
+ "alias": {
+  "C150": {
+   "file": "C172",
+   "scale": 0.88
+  },
+  "C162": {
+   "file": "C172",
+   "scale": 0.831
+  },
+  "C170": {
+   "file": "C172",
+   "scale": 0.916
+  },
+  "C177": {
+   "file": "C172",
+   "scale": 1.012
+  },
+  "C180": {
+   "file": "C172",
+   "scale": 0.94
+  },
+  "C185": {
+   "file": "C172",
+   "scale": 0.94
+  },
+  "C206": {
+   "file": "C172",
+   "scale": 1.036
+  },
+  "C207": {
+   "file": "C172",
+   "scale": 1.169
+  },
+  "C210": {
+   "file": "C172",
+   "scale": 1.036
+  },
+  "P210": {
+   "file": "C172",
+   "scale": 1.036
+  },
+  "P28R": {
+   "file": "P28A",
+   "scale": 1.041
+  },
+  "PA32": {
+   "file": "P28A",
+   "scale": 1.151
+  },
+  "P32R": {
+   "file": "P28A",
+   "scale": 1.151
+  },
+  "AA5": {
+   "file": "P28A",
+   "scale": 0.945
+  },
+  "TOBA": {
+   "file": "P28A",
+   "scale": 1.055
+  },
+  "DA40": {
+   "file": "SR22",
+   "scale": 1.013
+  },
+  "KODI": {
+   "file": "C208",
+   "scale": 0.87
+  },
+  "BE30": {
+   "file": "B350",
+   "scale": 1
+  },
+  "BE9L": {
+   "file": "B350",
+   "scale": 0.761
+  },
+  "BE9T": {
+   "file": "B350",
+   "scale": 0.761
+  },
+  "B190": {
+   "file": "B350",
+   "scale": 1.239
+  },
+  "AT43": {
+   "file": "AT76",
+   "scale": 0.835
+  },
+  "DH8A": {
+   "file": "DH8D",
+   "scale": 0.68
+  },
+  "DH8B": {
+   "file": "DH8D",
+   "scale": 0.68
+  },
+  "DH8C": {
+   "file": "DH8D",
+   "scale": 0.784
+  },
+  "CL60": {
+   "file": "CL35",
+   "scale": 1
+  },
+  "C680": {
+   "file": "CL35",
+   "scale": 0.928
+  },
+  "C68A": {
+   "file": "CL35",
+   "scale": 0.928
+  },
+  "C700": {
+   "file": "CL35",
+   "scale": 1.067
+  },
+  "E545": {
+   "file": "CL35",
+   "scale": 0.99
+  },
+  "E550": {
+   "file": "CL35",
+   "scale": 0.99
+  },
+  "G280": {
+   "file": "CL35",
+   "scale": 0.976
+  },
+  "GLF4": {
+   "file": "GLF6",
+   "scale": 0.885
+  },
+  "GL5T": {
+   "file": "GLF6",
+   "scale": 0.97
+  },
+  "GLEX": {
+   "file": "GLF6",
+   "scale": 0.997
+  },
+  "GL6T": {
+   "file": "GLF6",
+   "scale": 0.997
+  },
+  "GL7T": {
+   "file": "GLF6",
+   "scale": 1.112
+  },
+  "E50P": {
+   "file": "E55P",
+   "scale": 0.821
+  },
+  "PC24": {
+   "file": "E55P",
+   "scale": 1.083
+  },
+  "LJ40": {
+   "file": "E55P",
+   "scale": 1.083
+  },
+  "LJ45": {
+   "file": "E55P",
+   "scale": 1.135
+  },
+  "LJ60": {
+   "file": "E55P",
+   "scale": 1.147
+  },
+  "LJ75": {
+   "file": "E55P",
+   "scale": 1.135
+  },
+  "HDJT": {
+   "file": "E55P",
+   "scale": 0.833
+  },
+  "E290": {
+   "file": "E75L",
+   "scale": 1.142
+  },
+  "E295": {
+   "file": "E75L",
+   "scale": 1.309
+  },
+  "EC20": {
+   "file": "EC35",
+   "scale": 0.877
+  },
+  "B505": {
+   "file": "B407",
+   "scale": 0.913
+  }
  }
 }
