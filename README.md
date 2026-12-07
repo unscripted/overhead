@@ -5,7 +5,8 @@ Live aircraft around you on a 3D globe, at their real altitude, drawn as 3D mode
 **Live:** https://overhead.matchbox-devops.workers.dev
 
 - **Live positions and aircraft types:** [airplanes.live](https://airplanes.live), with [adsb.lol](https://adsb.lol) and [adsb.fi](https://adsb.fi) as fallbacks.
-- **Photo, owner and route for the plane you tap:** [adsbdb](https://www.adsbdb.com).
+- **Photo and owner for the plane you tap:** [adsbdb](https://www.adsbdb.com).
+- **Route:** every stop for the flight number from [adsb.lol](https://adsb.lol) ([VRS standing data](https://github.com/vradarserver/standing-data)), falling back to adsbdb. Airlines reuse a flight number for several legs a day, so `public/route-legs.js` picks the leg from the plane's position, heading and climb or descent, and shows no leg rather than a wrong one.
 - **Globe:** [CesiumJS](https://cesium.com/platform/cesiumjs/), with free Esri satellite imagery or OpenStreetMap. Terrain and HD imagery are optional and use a free [Cesium ion](https://ion.cesium.com) token, entered in the app's ⚙ Settings.
 - **Polling:** The app only fetches data while it's open and on screen.
 
@@ -21,7 +22,7 @@ Everything is one free Cloudflare Worker:
 | `tools/build-models.mjs` | Bakes `public/models/` from `aircraft-models.js` |
 | `public/data/` | City names (GeoNames, CC BY 4.0) and US state borders (US Census Bureau) for the map toggles |
 | `tools/build-map-overlays.mjs` | Bakes `public/data/` (`npm run build-map-overlays` in `tools/`) |
-| `src/worker.js` | Relays `/api/aircraft` and `/api/adsbdb/*`. Browsers block those APIs when a web page calls them directly. |
+| `src/worker.js` | Relays `/api/aircraft`, `/api/adsbdb/*` and `/api/route/{callsign}`. Browsers block those APIs when a web page calls them directly. |
 | `wrangler.jsonc` | Worker config |
 
 ## Deploy (one time, works from a phone)
