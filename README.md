@@ -64,3 +64,19 @@ python blender/build.py                       # or: python blender/build.py B738
 cd tools && npm install && npm run build-hd-models   # Draco-compress into public/models/hd + manifest
 python -c "import sys; sys.path.insert(0,'blender'); import build, render; build.reset(); build.build_scene('B738'); render.render('B738','/tmp/b738.png')"   # Cycles preview
 ```
+
+### Airline paint schemes
+
+`blender/liveries.py` paints full airline schemes (fuselage, tail, engines, winglets, titles and logos)
+onto the HD models. Southwest Airlines' Heart scheme is the first, on the 737-700, 737-800, 737 MAX 7
+and MAX 8. The app uses a painted model when a nearby or selected plane's callsign starts with that
+airline's ICAO code (`SWA123`); other airlines keep the tail-color recolor. The schemes are artistic
+approximations, and titles use the Inter typeface (SIL Open Font License).
+
+```sh
+python blender/build.py --livery SWA                  # or: --livery SWA B738
+cd tools && npm run build-hd-models -- SWA            # into public/models/hd/livery/SWA + manifest "liveries"
+```
+
+To add an airline, add an entry to `LIVERIES` in `blender/liveries.py` with its types, palette and paint
+functions.

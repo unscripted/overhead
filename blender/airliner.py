@@ -83,11 +83,13 @@ class Fuselage:
         return np.unique(np.round(np.concatenate([a, mid, b]), 5))
 
 
-def build_fuselage(m, F, mat='fuselage', M=72):
+def build_fuselage(m, F, mat='fuselage', M=72, full_uv=False):
     body = m.part('body')
     S = F.stations()
     rings = [F.ring(s, M) for s in S]
     def uv(i, j):
+        if full_uv:  # airline liveries: the texture wraps all the way around (left side first)
+            return (float(S[int(i)] / F.L), j / M)
         phi = 2 * math.pi * j / M
         if phi > math.pi:
             phi -= 2 * math.pi
@@ -236,7 +238,7 @@ def build_wings(m, sp, F):
     m.info['wing'] = dict(stations=st, keys=keys, u=s, rings=rings)
     if sp['wing'].get('tip') == 'split':
         lw = winglet_lower(sp, F, st, len(densify(keys, [10, 22])))
-        surface(p, lw, 'livery', foil=airfoil(16, 0, 0.4, 0.004), mirror=True)
+        surface(p, lw, sp.get('winglet_mat', 'livery'), foil=airfoil(16, 0, 0.4, 0.004), mirror=True)
     if sp['wing'].get('tip') == 'fence':
         T = st[len(st) - 2]
         le = np.array(T['le'])
@@ -544,7 +546,8 @@ def build_tail(m, sp, F):
     tipk['tc'] *= 0.5
     n = [6, 14][-len(keys) + 1:] if len(keys) == 3 else [16]
     st = densify(keys, n if len(keys) == 3 else [16]) + [tipk]
-    surface(p, st, 'livery', foil=airfoil(22, 0, 0.4, 0.004))
+    _, fu = surface(p, st, 'livery', foil=airfoil(22, 0, 0.4, 0.004))
+    m.info['fin_st'] = (st, fu)
     m.info['fin'] = dict(top=(x0 - h * tan, z0 + h), ct=fn['ct'], root=(x0, z0), cr=fn['cr'])
     hs = sp['hs']
     if hs.get('t_tail'):
@@ -702,16 +705,22 @@ def build_lights(m, sp, F):
 # ---------------------------------------------------------------------------------------------
 # Paint
 # ---------------------------------------------------------------------------------------------
-def paint_fuselage(sp, F, path):
+def paint_fuselage(sp, F, path, liv=None):
+    """liv: an airline livery (blender/liveries.py) painted under the windows and doors."""
     big = F.L > 24
-    P = FuselagePaint(F, w=4096 if big else 2048, h=1024 if big else 512)
+    pal = liv['palette'] if liv else {}
+    P = FuselagePaint(F, w=4096 if big else 2048, h=1024 if big else 512,
+                      base=pal.get('base', (0.93, 0.935, 0.94)), full=bool(liv))
     c = P.c
     L = F.L
     pn = sp['paint']
-    seam = (0.80, 0.81, 0.83)
-    line = (0.62, 0.63, 0.66)
+    seam = pal.get('seam', (0.80, 0.81, 0.83))
+    line = pal.get('line', (0.62, 0.63, 0.66))
+    frame = pal.get('frame', (0.72, 0.74, 0.77))
     # belly: slightly darker unpainted-looking band
-    P.band(0.0, L, -F.Rh * 1.2, -F.Rh * 0.55, pn.get('belly', (0.86, 0.87, 0.88)))
+    P.band(0.0, L, -F.Rh * 1.2, -F.Rh * 0.55, pal.get('belly', pn.get('belly', (0.86, 0.87, 0.88))))
+    if liv:
+        liv['fuselage'](P, sp, F)
     # skin panel seams
     for s in np.arange(2.5, L - 2, 0.5 * 4):
         P.ring_line(s, seam, 0, 180, 1)
@@ -725,7 +734,7 @@ def paint_fuselage(sp, F, path):
     while 'pitch' in pn and s < pn['w1']:
         if not any(a < s < b for a, b in skip) and not any(a < s < b for a, b in pn.get('wgaps', [])):
             pts = rounded(s, wz, ww / 2, wh / 2, ww * 0.45)
-            P.poly_sz(pts, fill=(0.72, 0.74, 0.77))
+            P.poly_sz(pts, fill=frame)
             pts = rounded(s, wz, ww / 2 - 0.025, wh / 2 - 0.025, ww * 0.4)
             P.poly_sz(pts, fill=(0.05, 0.065, 0.085))
         s += pn['pitch']
@@ -754,6 +763,8 @@ def paint_fuselage(sp, F, path):
         P.poly_mixed(poly, fill=(0.04, 0.05, 0.07), outline=(0.55, 0.56, 0.58), width=2)
     # radome seam
     P.ring_line(pn.get('radome', 1.6), line, 0, 180, 2)
+    if liv and liv.get('fuselage_top'):
+        liv['fuselage_top'](P, sp, F)
     return c.save(path, blur=0)
 
 
@@ -779,7 +790,7 @@ def paint_hump(sp, F, path):
     return c.save(path)
 
 
-def paint_wing(m, sp, path):
+def paint_wing(m, sp, path, liv=None):
     W = WingPaint(*((1024, 1024) if sp['L'] > 24 else (512, 512)))
     c = W.c
     st = m.info['wing']['stations']
@@ -809,6 +820,10 @@ def paint_wing(m, sp, path):
     for y in np.linspace(yr + 0.3, ya, 7):
         W.span_line(u(y), 0.60, 0.72, line, 1)
     # wing tip / winglet: livery-like darker accent is left to the app color, keep paint neutral
+    if liv and liv.get('winglet'):
+        u0 = u(semi * 1.002)
+        W.panel(u0, 1, 0, 1, 'up', fill=liv['winglet'])
+        W.panel(u0, 1, 0, 1, 'lo', fill=liv['winglet'])
     return c.save(path)
 
 
@@ -817,7 +832,7 @@ def build(sp):
     m = Model()
     F = Fuselage(sp)
     m.info['F'] = F
-    build_fuselage(m, F)
+    build_fuselage(m, F, full_uv=sp.get('full_uv', False))
     build_wings(m, sp, F)
     build_flap_tracks(m, sp, F)
     build_belly_fairing(m, sp, F)
