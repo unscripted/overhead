@@ -22,6 +22,7 @@ import numpy as np  # noqa: E402
 import airliner  # noqa: E402
 import heli  # noqa: E402
 import types_table  # noqa: E402
+import liveries  # noqa: E402
 
 OUT = os.path.join(HERE, 'out')
 TEX = os.path.join(OUT, 'tex')
@@ -59,7 +60,9 @@ MATS = {
     'spinner_paint': ((0.9, 0.9, 0.91), 0.1, 0.3, None),
     'spinner_dark': ((0.08, 0.08, 0.09), 0.4, 0.35, None),
     'disc': ((0.12, 0.12, 0.13), 0.0, 0.6, None),
+    'winglet': ((0.75, 0.1, 0.12), 0.0, 0.30, None),
 }
+BASE_MATS = dict(MATS)
 
 
 def lin(c):
@@ -145,17 +148,30 @@ def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
-def build_scene(code):
+def build_scene(code, livery=None):
+    """livery: an airline code from liveries.LIVERIES; the model is then painted in that scheme, with its
+    fin textured (material "livery" stays white so the app's per-airline recolor has no effect)."""
     sp = types_table.spec(code)
     os.makedirs(TEX, exist_ok=True)
+    MATS.clear()
+    MATS.update(BASE_MATS)
+    liv = liveries.LIVERIES[livery] if livery else None
+    if liv:
+        sp = dict(sp, full_uv=True, winglet_mat='winglet')
+        for n, col in liv['mats'].items():
+            MATS[n] = (col,) + MATS[n][1:]
+        MATS['livery'] = ((1, 1, 1),) + MATS['livery'][1:]
+    tag = f'{livery}_{code}' if liv else code
     if sp.get('kind') == 'heli':
         m = heli.build(sp)
         tex = {}
     else:
         m = airliner.build(sp)
-        ftex = airliner.paint_fuselage(sp, m.info['F'], os.path.join(TEX, f'{code}_fuselage.jpg'))
-        wtex = airliner.paint_wing(m, sp, os.path.join(TEX, f'{code}_wing.jpg'))
+        ftex = airliner.paint_fuselage(sp, m.info['F'], os.path.join(TEX, f'{tag}_fuselage.jpg'), liv)
+        wtex = airliner.paint_wing(m, sp, os.path.join(TEX, f'{tag}_wing.jpg'), liv)
         tex = {'fuselage': ftex, 'wing': wtex}
+        if liv:
+            tex['livery'] = liv['fin'](m, sp, m.info['F'], os.path.join(TEX, f'{tag}_fin.jpg'))
     if sp['fus'].get('hump'):
         tex['hump'] = airliner.paint_hump(sp, m.info['F'], os.path.join(TEX, f'{code}_hump.jpg'))
     used = set(mt for p in m.parts.values() for _, mt in p.faces)
@@ -185,19 +201,28 @@ def render(code, path, views=('front34',)):
 
 def main(argv):
     do_render = '--render' in argv
-    codes = [a.upper() for a in argv if not a.startswith('--')] or types_table.codes()
-    os.makedirs(OUT, exist_ok=True)
+    livery = None
+    if '--livery' in argv:
+        i = argv.index('--livery')
+        livery = argv[i + 1].upper()
+        argv = argv[:i] + argv[i + 2:]
+    codes = [a.upper() for a in argv if not a.startswith('--')]
+    if livery:
+        codes = codes or liveries.LIVERIES[livery]['types']
+    codes = codes or types_table.codes()
+    out = os.path.join(OUT, 'livery', livery) if livery else OUT
+    os.makedirs(out, exist_ok=True)
     report = {}
     for code in codes:
         reset()
-        m, sp = build_scene(code)
-        path = os.path.join(OUT, f'{code}.glb')
+        m, sp = build_scene(code, livery)
+        path = os.path.join(out, f'{code}.glb')
         export(code, path)
         report[code] = dict(gearLift=round(m.info['gearLift'], 3), tris=m.tris(), kb=os.path.getsize(path) // 1024)
         print(code, report[code], flush=True)
         if do_render:
-            render(code, os.path.join(OUT, f'{code}.png'))
-    with open(os.path.join(OUT, 'report.json'), 'w') as fh:
+            render(code, os.path.join(out, f'{code}.png'))
+    with open(os.path.join(out, 'report.json'), 'w') as fh:
         json.dump(report, fh, indent=1)
 
 

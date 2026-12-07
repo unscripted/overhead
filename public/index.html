@@ -383,7 +383,8 @@
     const aglFt = ((p.altM ?? 1e5) - (p.groundH ?? 0)) * M_TO_FT;
     return aglFt < 2000 && (p.vrateFpm ?? 0) < -300;
   }
-  function liveryFor(p) { const pre = p.callsign.slice(0, 3); return /^[A-Z]{3}\d/.test(p.callsign) && LIVERY[pre] ? LIVERY[pre] : "7f8a9c"; }
+  function airlineOf(p) { return /^[A-Z]{3}\d/.test(p.callsign) ? p.callsign.slice(0, 3) : null; }
+  function liveryFor(p) { const pre = airlineOf(p); return pre && LIVERY[pre] ? LIVERY[pre] : "7f8a9c"; }
 
   // ---------- Position, attitude ----------
   function livePos(p) {
@@ -443,10 +444,13 @@
   // landing gear node hidden in flight. The in-browser model shows until a file has loaded.
   // Realistic Blender-built models (public/models/hd, see blender/build.py) replace them for planes
   // near the camera and the selected plane; types without one may borrow a scaled close relative.
+  // Airlines with a full paint scheme (public/models/hd/livery/<airline>/, manifest "liveries") use
+  // that file as is, picked by the callsign's airline code.
   const HD_RANGE_M = 15000;
-  const files = { types: null, hd: null, alias: null, bufs: new Map(), urls: new Map() };
+  const files = { types: null, hd: null, alias: null, liveries: null, bufs: new Map(), urls: new Map() };
   fetch("models/manifest.json").then(r => (r.ok ? r.json() : null)).then(m => {
     files.types = m?.types || null; files.hd = m?.hd || null; files.alias = m?.alias || null;
+    files.liveries = m?.liveries || null;
     if (files.types) for (const p of state.planes.values()) styleEntity(p);
   }).catch(() => {});
   function hdFor(code) {
@@ -454,18 +458,19 @@
     const a = files.alias?.[code];
     return a && files.hd?.[a.file] ? { code: a.file, scale: a.scale } : null;
   }
-  function fileModel(code, livery, hd = false) {
+  function fileModel(code, livery, hd = false, airline = null) {
     const table = hd ? files.hd : files.types, info = table?.[code]; if (!info) return null;
-    const key = `${hd ? "hd/" : ""}${code}|${livery}`;
+    const painted = hd && airline && files.liveries?.[airline]?.[code];
+    const bk = (hd ? "hd/" : "") + (painted ? `livery/${airline}/` : "") + code;
+    const key = painted ? bk : `${bk}|${livery}`;
     if (files.urls.has(key)) return { url: files.urls.get(key), info, key };
-    const bk = (hd ? "hd/" : "") + code;
     if (!files.bufs.has(bk)) {
       files.bufs.set(bk, fetch(`models/${bk}.glb`).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.arrayBuffer(); })
-        .catch(() => { delete table[code]; return null; })); // fall back to the standard or in-browser model
+        .catch(() => { delete (painted ? files.liveries[airline] : table)[code]; return null; })); // fall back to the standard or in-browser model
     }
     files.bufs.get(bk).then(buf => {
       if (!buf || files.urls.has(key)) return;
-      files.urls.set(key, URL.createObjectURL(new Blob([AM.recolorGlb(buf, livery)], { type: "model/gltf-binary" })));
+      files.urls.set(key, URL.createObjectURL(new Blob([painted ? buf : AM.recolorGlb(buf, livery)], { type: "model/gltf-binary" })));
       for (const p of state.planes.values()) if (p.typeInfo?.model === code || hdFor(p.typeInfo?.model)?.code === code) styleEntity(p);
     });
     return null;
@@ -488,7 +493,7 @@
     const sel = state.selected === p.icao24, col = C.Color.fromCssColorString(altColor(p.altFt, p.onGround));
     const t = resolveType(p); p.typeInfo = t;
     const gear = gearDown(p), livery = liveryFor(p), hd = hdFor(t.model);
-    const hdFile = hd && wantsHd(p, e) ? fileModel(hd.code, livery, true) : null;
+    const hdFile = hd && wantsHd(p, e) ? fileModel(hd.code, livery, true, airlineOf(p)) : null;
     const file = hdFile || fileModel(t.model, livery), scale = hdFile ? hd.scale : 1;
     const key = file ? `file|${file.key}` : `${t.fam}|${t.L}|${t.b}|${livery}|${t.model}|${gear}`;
     if (key !== e.modelKey) {

@@ -3,6 +3,7 @@
 // public/models/manifest.json under "hd" so the app can load them for nearby and selected planes.
 //   cd tools && npm install && npm run build-hd-models            (every file in blender/out)
 //   npm run build-hd-models -- B738 A20N                           (some types)
+//   npm run build-hd-models -- SWA                                  (one airline's paint schemes)
 import { mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -27,21 +28,39 @@ const manifestPath = join(here, "../public/models/manifest.json");
 const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
 manifest.hd = manifest.hd || {};
 let total = 0, failed = 0;
-for (const f of readdirSync(src).filter(f => f.endsWith(".glb"))) {
-  const code = f.slice(0, -4);
-  if (only.length && !only.includes(code)) continue;
-  const doc = await io.read(join(src, f));
+async function compress(file, dest, label) {
+  const doc = await io.read(file);
   // Keep vertex positions precise enough for 1 cm detail on a 75 m airliner.
   await doc.transform(dedup(), prune(), draco({ method: "edgebreaker", quantizePosition: 16, quantizeNormal: 10, quantizeTexcoord: 12 }));
   const bytes = await io.writeBinary(doc);
   const res = await validator.validateBytes(bytes);
   const errors = res.issues.messages.filter(m => m.severity === 0);
-  if (errors.length) { failed++; console.error(code, errors.slice(0, 3).map(e => `${e.code} ${e.pointer}`)); }
-  writeFileSync(join(out, `${code}.glb`), bytes);
-  const r = report[code] || {};
-  manifest.hd[code] = { gearLift: r.gearLift, tris: r.tris, kb: Math.round(bytes.length / 1024) };
+  if (errors.length) { failed++; console.error(label, errors.slice(0, 3).map(e => `${e.code} ${e.pointer}`)); }
+  mkdirSync(dirname(dest), { recursive: true });
+  writeFileSync(dest, bytes);
   total += bytes.length;
+  return Math.round(bytes.length / 1024);
+}
+for (const f of readdirSync(src).filter(f => f.endsWith(".glb"))) {
+  const code = f.slice(0, -4);
+  if (only.length && !only.includes(code)) continue;
+  const kb = await compress(join(src, f), join(out, `${code}.glb`), code);
+  const r = report[code] || {};
+  manifest.hd[code] = { gearLift: r.gearLift, tris: r.tris, kb };
   console.log(code, manifest.hd[code]);
+}
+// Airline paint schemes (python blender/build.py --livery SWA): blender/out/livery/<airline>/<ICAO>.glb ->
+// public/models/hd/livery/<airline>/<ICAO>.glb, listed in the manifest under "liveries".
+manifest.liveries = manifest.liveries || {};
+const livSrc = join(src, "livery");
+for (const al of existsSync(livSrc) ? readdirSync(livSrc) : []) {
+  const set = manifest.liveries[al] = manifest.liveries[al] || {};
+  for (const f of readdirSync(join(livSrc, al)).filter(f => f.endsWith(".glb"))) {
+    const code = f.slice(0, -4);
+    if (only.length && !only.includes(code) && !only.includes(al)) continue;
+    set[code] = { kb: await compress(join(livSrc, al, f), join(out, "livery", al, `${code}.glb`), `${al}/${code}`) };
+    console.log(`${al}/${code}`, set[code]);
+  }
 }
 // Types without their own build borrow a close relative of the same layout, scaled to their length.
 const AM = createRequire(import.meta.url)(join(here, "../public/aircraft-models.js"));
@@ -71,5 +90,6 @@ for (const [file, list] of Object.entries(RELATIVES)) {
   }
 }
 writeFileSync(manifestPath, JSON.stringify(manifest, null, 1) + "\n");
-console.log(`${Object.keys(manifest.hd).length} HD types + ${Object.keys(manifest.alias).length} relatives, wrote ${(total / 1048576).toFixed(2)} MB${failed ? `, ${failed} with validator errors` : ""}`);
+const nLiv = Object.values(manifest.liveries).reduce((n, v) => n + Object.keys(v).length, 0);
+console.log(`${Object.keys(manifest.hd).length} HD types + ${Object.keys(manifest.alias).length} relatives + ${nLiv} airline paint schemes, wrote ${(total / 1048576).toFixed(2)} MB${failed ? `, ${failed} with validator errors` : ""}`);
 if (failed) process.exit(1);

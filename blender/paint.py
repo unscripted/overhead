@@ -57,12 +57,53 @@ def rounded(cx, cy, hw, hh, r, n=6):
     return pts
 
 
-class FuselagePaint:
-    """Paints onto the fuselage texture using physical coordinates (s = meters from nose, z = meters)."""
+class MirrorCanvas:
+    """Full-wrap fuselage texture (v = angle from the crown / 2pi, left side first): every half-texture
+    drawing call is drawn on both sides, so airline liveries can put non-mirrored art (titles) per side."""
 
-    def __init__(self, fus, w=4096, h=1024, base=(0.93, 0.935, 0.94)):
+    def __init__(self, w, h, base):
+        self.c = Canvas(w, h * 2, base)
+
+    def _both(self, pts):
+        return [(u, v / 2) for u, v in pts], [(u, 1 - v / 2) for u, v in pts]
+
+    def poly(self, pts_uv, fill=None, outline=None, width=1):
+        for side in self._both(pts_uv):
+            self.c.poly(side, fill, outline, width)
+
+    def line(self, pts_uv, color, width=1):
+        for side in self._both(pts_uv):
+            self.c.line(side, color, width)
+
+    def __getattr__(self, k):
+        return getattr(self.c, k)
+
+
+class FuselagePaint:
+    """Paints onto the fuselage texture using physical coordinates (s = meters from nose, z = meters).
+    full=True: the texture wraps all the way around (see MirrorCanvas)."""
+
+    def __init__(self, fus, w=4096, h=1024, base=(0.93, 0.935, 0.94), full=False):
         self.f = fus
-        self.c = Canvas(w, h, base)
+        self.full = full
+        self.c = MirrorCanvas(w, h, base) if full else Canvas(w, h, base)
+
+    def grid(self):
+        """Per-pixel physical coordinates of the full-wrap canvas: s (meters from nose), z (meters),
+        phi (radians from the crown, 0..2pi, left side first) and side (+1 left, -1 right)."""
+        f, c = self.f, self.c.c
+        u = (np.arange(c.W) + 0.5) / c.W
+        v = 1 - (np.arange(c.H) + 0.5) / c.H
+        s = u * f.L
+        zt = np.array([f.ztop(x) for x in s], np.float32)
+        zb = np.array([f.zbot(x) for x in s], np.float32)
+        zw = np.array([f.zw(x) for x in s], np.float32)
+        phi = (2 * np.pi * v).astype(np.float32)
+        cs = np.cos(phi)
+        cz = (np.sign(cs) * np.abs(cs) ** (2 / f.sq))[:, None]
+        z = zw[None, :] + np.where(cz > 0, (zt - zw)[None, :] * cz, (zw - zb)[None, :] * cz)
+        side = np.where(phi < np.pi, 1, -1)[:, None]
+        return np.broadcast_to(s[None, :], z.shape), z, phi[:, None], side
 
     def uv_sz(self, s, z):
         f = self.f
