@@ -3,6 +3,8 @@
 //   GET /api/aircraft?lat=..&lon=..&nm=..   live aircraft near a point (ADS-B Exchange v2 format)
 //   GET /api/adsbdb/aircraft/{hex}          aircraft details + photo (adsbdb)
 //   GET /api/adsbdb/callsign/{callsign}     flight route (adsbdb)
+//   GET /api/route/{callsign}               every stop for a flight number (adsb.lol / VRS standing data,
+//                                           then adsbdb), so the app can pick the leg the plane is on
 //   GET /api/config                         browser config (Cesium ion token from the ION_TOKEN secret)
 // Everything else falls through to the static assets.
 
@@ -50,13 +52,68 @@ async function adsbdb(url) {
   return json(await r.text(), r.status, { "Cache-Control": r.ok ? "public, max-age=86400" : "no-store" });
 }
 
+// One flight number often covers several legs in a day (SWA2885: OAK → LAS → STL). adsbdb returns a
+// single leg, which can be the wrong one, so the multi-stop route from adsb.lol (VRS standing data) comes
+// first. Which leg the plane is on is decided in the browser from its live position (route-legs.js).
+const ROUTE_TTL = 6 * 3600;
+const stop = (icao, iata, name, city, lat, lon) =>
+  lat == null || lon == null ? null : { icao: icao || null, iata: iata || null, name: name || null, city: city || null, lat: +lat, lon: +lon };
+
+async function vrsRoute(cs) {
+  const r = await fetch("https://api.adsb.lol/api/0/routeset", {
+    method: "POST",
+    headers: { ...UA, "Content-Type": "application/json" },
+    // Position is only used by adsb.lol for its own plausibility flag, which we don't rely on.
+    body: JSON.stringify({ planes: [{ callsign: cs, lat: 0, lng: 0 }] }),
+  });
+  if (!r.ok) throw new Error(`adsb.lol HTTP ${r.status}`);
+  const rt = (await r.json())?.find?.(x => x.callsign === cs);
+  if (!rt || rt.airport_codes === "unknown") return null;
+  const codes = String(rt.airport_codes).split("-");
+  const byIcao = new Map((rt._airports || []).map(a => [a.icao, a]));
+  const stops = codes.map(c => { const a = byIcao.get(c); return a && stop(a.icao, a.iata, a.name, a.location, a.lat, a.lon); });
+  if (stops.length < 2 || stops.some(s => !s)) return null;
+  return { airlineCode: rt.airline_code && rt.airline_code !== "unknown" ? rt.airline_code : null, stops };
+}
+
+async function adsbdbRoute(cs) {
+  const r = await fetch(`https://api.adsbdb.com/v0/callsign/${cs}`, { headers: UA, cf: { cacheTtl: 86400, cacheEverything: true } });
+  if (!r.ok) return null;
+  const f = (await r.json())?.response?.flightroute;
+  if (!f) return null;
+  const s = a => a && stop(a.icao_code, a.iata_code, a.name, a.municipality, a.latitude, a.longitude);
+  const stops = [s(f.origin), ...(f.midpoint ? [s(f.midpoint)] : []), s(f.destination)];
+  return { airline: f.airline?.name || null, stops: stops.every(Boolean) ? stops : null };
+}
+
+async function route(url, ctx) {
+  const cs = url.pathname.slice("/api/route/".length).toUpperCase();
+  if (!/^[A-Z0-9]{2,8}$/.test(cs)) return json({ error: "bad callsign" }, 400);
+  const cache = caches.default, key = new Request(`https://overhead-cache.invalid/route/${cs}`);
+  const hit = await cache.match(key);
+  if (hit) return hit;
+  const [vrs, db] = await Promise.allSettled([vrsRoute(cs), adsbdbRoute(cs)]);
+  const v = vrs.status === "fulfilled" ? vrs.value : null, d = db.status === "fulfilled" ? db.value : null;
+  const body = {
+    callsign: cs,
+    airline: d?.airline || null,
+    source: v ? "adsb.lol" : d?.stops ? "adsbdb" : null,
+    stops: v?.stops || d?.stops || [],
+  };
+  const res = json(body, 200, { "Cache-Control": `public, max-age=${body.stops.length ? ROUTE_TTL : 600}` });
+  // Don't cache when both lookups failed outright; a miss for an unknown callsign is fine to cache briefly.
+  if (vrs.status === "fulfilled" || db.status === "fulfilled") ctx?.waitUntil?.(cache.put(key, res.clone()));
+  return res;
+}
+
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (request.method !== "GET") return json({ error: "method not allowed" }, 405);
     try {
       if (url.pathname === "/api/aircraft") return await aircraft(url);
       if (url.pathname.startsWith("/api/adsbdb/")) return await adsbdb(url);
+      if (url.pathname.startsWith("/api/route/")) return await route(url, ctx);
       // Public, browser-side config. ION_TOKEN is a Worker secret (set in the Cloudflare dashboard, not in git);
       // Cesium ion tokens are meant for browsers, so restrict it to this site's URL in the ion dashboard.
       if (url.pathname === "/api/config") return json({ ionToken: env.ION_TOKEN || null }, 200, { "Cache-Control": "no-store" });
