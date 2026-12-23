@@ -914,6 +914,9 @@
     const B = build(fam, L, b, opts);
     const { json, bin } = toGltf(B, liveryLinear(liveryHex));
     if (opts.info) Object.assign(opts.info, { gearLift: B.gearLift || 0, lift: B.lift || 0 });
+    return encodeGlb(json, bin);
+  }
+  function encodeGlb(json, bin) {
     const enc = s => new TextEncoder().encode(s);
     let js = enc(JSON.stringify(json)); const jpad = (4 - js.length % 4) % 4;
     if (jpad) { const t = new Uint8Array(js.length + jpad); t.set(js); t.fill(0x20, js.length); js = t; }
@@ -949,8 +952,57 @@
     out.set(js, 20); out.set(rest, 20 + js.length);
     return out;
   }
+  // The Blender fuselage UVs run nose to tail, with the belly at the top
+  // of the image. Paint below the windows so doors and panel lines survive.
+  async function paintJet(buf, hex) {
+    const view = new DataView(buf);
+    const length = view.getUint32(12, true);
+    const json = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, length)));
+    const image = json.images?.find(i => i.name?.endsWith("_fuselage"));
+    if (!image || hex === "7f8a9c") return recolorGlb(buf, hex);
+    const bin = new Uint8Array(buf, 28 + length);
+    const texture = json.bufferViews[image.bufferView];
+    const start = texture.byteOffset || 0;
+    const bitmap = await createImageBitmap(new Blob([bin.subarray(start, start + texture.byteLength)], {type:image.mimeType}));
+    const canvas = document.createElement("canvas");
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(bitmap, 0, 0);
+    bitmap.close();
+    ctx.scale(canvas.width / 1000, canvas.height / 250);
+    ctx.globalCompositeOperation = "multiply";
+    ctx.fillStyle = "#" + hex;
+    ctx.beginPath();
+    ctx.moveTo(0, 45);
+    ctx.bezierCurveTo(220, 129, 700, 20, 1000, 184);
+    ctx.lineTo(1000, 245);
+    ctx.bezierCurveTo(760, 12, 250, 147, 0, 45);
+    ctx.fill();
+    ctx.strokeStyle = "#64c4ef";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(20, 45);
+    ctx.bezierCurveTo(220, 112, 700, 9, 1000, 166);
+    ctx.stroke();
+    const jpeg = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", .92));
+    const data = new Uint8Array(await jpeg.arrayBuffer());
+    const next = (start + texture.byteLength + 3) & ~3;
+    const shift = ((data.length + 3) & ~3) - (next - start);
+    const replaced = new Uint8Array(bin.length + shift);
+    replaced.set(bin.subarray(0, start));
+    replaced.set(data, start);
+    replaced.set(bin.subarray(next), next + shift);
+    texture.byteLength = data.length;
+    for (const v of json.bufferViews) if (v.byteOffset >= next) v.byteOffset += shift;
+    json.buffers[0].byteLength += shift;
+    for (const m of json.materials) {
+      if (m.name === "nacelle" || m.name === "livery") m.pbrMetallicRoughness.baseColorFactor = liveryLinear(hex);
+    }
+    return encodeGlb(json, replaced);
+  }
   // Fixed gear and skids are always drawn; retractable gear only when asked.
   const hasFixedGear = (fam, code) => fam === "heli" || FIXED.has(code);
 
-  return { T, FAM, FEAT, HELI, SPEC, CLASS_NAME, modelUrl, glb, recolorGlb, triangles, hasFixedGear };
+  return { T, FAM, FEAT, HELI, SPEC, CLASS_NAME, modelUrl, glb, recolorGlb, paintJet, triangles, hasFixedGear };
 });
